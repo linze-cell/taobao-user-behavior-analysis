@@ -1,0 +1,19 @@
+Upstream attribution
+====================
+
+This repository is an independent DuckDB/SQL reimplementation and extension
+of the analysis questions in TurboWay/bigdata_analyse, specifically the
+UserBehaviorFromTaobao_Batch directory.
+
+Upstream project: https://github.com/TurboWay/bigdata_analyse
+Upstream license: MIT
+Upstream copyright: Copyright (c) 2020 Way
+
+The upstream MIT license text is included in this repository's LICENSE.
+Original source files, when consulted, remain subject to their own license.
+Our own SQL, scripts, figures and reports are new work unless explicitly
+attributed. This project is not affiliated with or endorsed by the upstream
+author or Alibaba Tianchi.
+
+The UserBehavior dataset is NOT covered by this repository's MIT license.
+It is not redistributed here; see data/README.md for its source and terms.
