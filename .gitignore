@@ -11,6 +11,10 @@ data/clean/
 *.duckdb
 *.parquet
 
+# 小型查询结果表随报告入库，用于审计（原始 CSV 仍在上面的规则中忽略）
+!reports/tables/
+!reports/tables/*.csv
+
 # 编辑器与系统文件
 .vscode/
 .idea/

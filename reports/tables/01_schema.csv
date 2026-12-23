@@ -1,0 +1,6 @@
+﻿column_name,column_type,null,key,default,extra
+user_id,BIGINT,YES,,,
+item_id,BIGINT,YES,,,
+category_id,BIGINT,YES,,,
+behavior_type,VARCHAR,YES,,,
+ts,BIGINT,YES,,,
