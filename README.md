@@ -7,7 +7,7 @@
 > 原项目使用 Hive；本仓库以 DuckDB 单机重写，并针对口径问题做可复算的改进。
 > 本项目定位为**个人项目 · 开源项目复现与改进**。
 
-**当前状态：进行中（阶段 0–2 已完成）。** 原始数据已取得并建入 DuckDB；已完成去重、显式北京时间转换、时间窗过滤和行为校验，落成 `ub` 表与本地 Parquet。数据画像见 [reports/01_data_profile.md](reports/01_data_profile.md)，清洗规则、时区验证及去重敏感性见 [reports/02_data_cleaning.md](reports/02_data_cleaning.md)。后续专题分析与最终报告仍在进行，README 的亮点数字将在全部口径定稿后补充。
+**当前状态：进行中（阶段 0–3 已完成）。** 原始数据已取得并建入 DuckDB；已完成去重、显式北京时间转换、时间窗过滤和行为校验，落成 `ub` 表与本地 Parquet。数据画像见 [reports/01_data_profile.md](reports/01_data_profile.md)，清洗规则、时区验证及去重敏感性见 [reports/02_data_cleaning.md](reports/02_data_cleaning.md)，流量与整体 KPI 见 [reports/03_kpi.md](reports/03_kpi.md) 及 [每日流量与购买趋势图](figures/01_daily_traffic.png)。后续专题分析与最终报告仍在进行，README 的亮点数字将在全部口径定稿后补充。
 
 ## 目标
 
@@ -18,7 +18,7 @@
 ## 数据来源
 
 - 阿里天池「淘宝用户购物行为数据集」：<https://tianchi.aliyun.com/dataset/649>
-- 原始文件 `UserBehavior.csv` 不随仓库分发；下载方式、校验值与字段说明将记录在 `data/README.md`。
+- 原始文件 `UserBehavior.csv` 不随仓库分发；下载方式、校验值与字段说明已记录在 `data/README.md`。
 - 数据权利归原权利人所有，使用范围以其发布条款为准；代码采用 MIT 许可，许可不延伸至数据。
 - 上游项目与本仓库的 MIT 许可见 [LICENSE](LICENSE)，上游署名见 [NOTICE](NOTICE)。
 
