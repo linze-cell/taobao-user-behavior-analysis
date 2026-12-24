@@ -770,6 +770,89 @@ def rf_figure(conn) -> Path:
     return output
 
 
+def category_figure(conn) -> Path:
+    queries = load_named_queries(ROOT / "sql" / "08_category.sql")
+    for name, sql in queries.items():
+        if name.startswith("_"):
+            conn.execute(sql)
+    columns, rows = run_query(conn, queries["top10_by_buy_events"])
+    top_buy = [dict(zip(columns, row)) for row in rows]
+    columns, rows = run_query(conn, queries["top10_by_event_ratio_pv_ge_1000"])
+    top_ratio = [dict(zip(columns, row)) for row in rows]
+    if len(top_buy) != 10 or len(top_ratio) != 10:
+        raise AssertionError("Unexpected category ranking sizes for figure")
+    setup_style()
+    fig = plt.figure(figsize=(15.8, 11.2))
+    fig.patch.set_facecolor("#F3F6F8")
+    grid = fig.add_gridspec(
+        1, 2, width_ratios=[1.08, 1.0], left=0.075, right=0.982, top=0.79, bottom=0.165, wspace=0.28
+    )
+    fig.text(0.060, 0.973, "类目维度 · 购买规模与事件比值是两张不同的榜", fontsize=23, fontweight="bold", color=NAVY, va="top")
+    fig.text(
+        0.060, 0.931,
+        "清洗后 9,437 个 category_id  ·  只有类目 ID，没有名称与价格  ·  buy/pv 是事件次数比，不是用户转化率",
+        fontsize=11.1, color=MUTED, va="top",
+    )
+    ax_left = fig.add_subplot(grid[0, 0])
+    style_axis(ax_left)
+    ax_left.set_facecolor("#FFFFFF")
+    ax_left.set_axisbelow(True)
+    ax_left.grid(axis="x", color=GRID, linewidth=0.9, linestyle=(0, (3, 4)))
+    y = list(range(10))
+    buys = [int(row["buy_events"]) for row in top_buy]
+    max_buys = max(buys)
+    ax_left.barh(y, buys, height=0.62, color=ORANGE, alpha=0.90, zorder=3)
+    ax_left.set_yticks(y, [f"#{row['purchase_rank']}   {row['category_id']}" for row in top_buy], fontsize=10.2, color=INK)
+    ax_left.tick_params(axis="y", length=0, pad=9)
+    ax_left.invert_yaxis()
+    ax_left.set_xlim(0, max_buys * 1.58)
+    ax_left.set_ylim(9.55, -0.65)
+    ax_left.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value / 1000:.0f}K"))
+    ax_left.set_xlabel("购买事件数（次）", fontsize=10.6, color=MUTED, labelpad=9)
+    ax_left.set_title("A  ·  购买次数 Top 10 类目", loc="left", fontsize=15.2, fontweight="bold", pad=16)
+    for index, row in enumerate(top_buy):
+        ax_left.text(
+            int(row["buy_events"]) + max_buys * 0.018, index,
+            f"{int(row['buy_events']):,} 次  ·  占全部 {float(row['buy_event_share_pct']):.2f}%",
+            va="center", ha="left", fontsize=9.5, color=INK, fontweight="bold",
+        )
+
+    ax_right = fig.add_subplot(grid[0, 1])
+    style_axis(ax_right)
+    ax_right.set_facecolor("#FFFFFF")
+    ax_right.set_axisbelow(True)
+    ax_right.grid(axis="x", color=GRID, linewidth=0.9, linestyle=(0, (3, 4)))
+    ratios = [float(row["buy_to_pv_event_pct"]) for row in top_ratio]
+    max_ratio = max(ratios)
+    ax_right.barh(y, ratios, height=0.62, color=TEAL, alpha=0.90, zorder=3)
+    ax_right.barh([0], [ratios[0]], height=0.62, color=PURPLE, alpha=0.95, zorder=4)
+    ax_right.set_yticks(y, [f"#{row['ratio_rank']}   {row['category_id']}" for row in top_ratio], fontsize=10.2, color=INK)
+    ax_right.tick_params(axis="y", length=0, pad=9)
+    ax_right.invert_yaxis()
+    ax_right.set_xlim(0, max_ratio * 1.62)
+    ax_right.set_ylim(9.55, -0.65)
+    ax_right.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:.0f}%"))
+    ax_right.set_xlabel("事件次数比 buy/pv（%）", fontsize=10.6, color=MUTED, labelpad=9)
+    ax_right.set_title("B  ·  PV ≥ 1,000 后事件比值 Top 10", loc="left", fontsize=15.2, fontweight="bold", pad=16)
+    for index, row in enumerate(top_ratio):
+        ax_right.text(
+            float(row["buy_to_pv_event_pct"]) + max_ratio * 0.022, index,
+            f"{float(row['buy_to_pv_event_pct']):.4f}%\nPV {int(row['pv_events']):,}  ·  购买 {int(row['buy_events']):,}",
+            va="center", ha="left", fontsize=9.4, color=INK, linespacing=1.35, fontweight="bold",
+        )
+    fig.text(
+        0.060, 0.026,
+        "口径：A 按 buy 事件数降序；B 先要求该类目 pv_events≥1000，再按 buy_events/pv_events×100% 降序；两类榜口径不同，不能把 B 称作“用户转化率榜”。\n"
+        "注意：buy/pv 是事件次数比且可超过100%。B 榜首 1030192 有 857 名购买用户、713 名 PV 用户，买家数大于 PV 用户数；榜单只是待排查候选，类目无名称、无价格，不能推断营收或利润。来源：清洗后的 UserBehavior。",
+        fontsize=8.8, color=MUTED, va="bottom", linespacing=1.55,
+    )
+    output = ROOT / "figures" / "07_category_analysis.png"
+    fig.savefig(output, dpi=165, facecolor=fig.get_facecolor(), bbox_inches="tight", pad_inches=0.27)
+    plt.close(fig)
+    print(f"Wrote {output} ({output.stat().st_size:,} bytes)", flush=True)
+    return output
+
+
 def main() -> int:
     conn = connect_db()
     try:
@@ -779,6 +862,7 @@ def main() -> int:
         weekday_figure(conn)
         retention_figure(conn)
         rf_figure(conn)
+        category_figure(conn)
     finally:
         conn.close()
     return 0
