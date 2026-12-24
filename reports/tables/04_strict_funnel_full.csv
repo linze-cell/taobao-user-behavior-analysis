@@ -1,0 +1,2 @@
+﻿stage1_pv_users,stage2_pv_then_interest_users,stage3_pv_then_interest_then_buy_users,lost_pv_to_interest_users,lost_interest_to_buy_users,total_lost_users,step1_conversion_pct,step2_conversion_pct,overall_conversion_pct,step1_drop_pct,step2_drop_pct,overall_drop_pct
+984105,850377,530839,133728,319538,453266,86.4112,62.424,53.9413,13.5888,37.576,46.0587

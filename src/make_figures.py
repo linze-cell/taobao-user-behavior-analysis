@@ -199,10 +199,143 @@ def weekly_cn(date_value) -> str:
     return WEEKDAY_CN[weekday_english]
 
 
+def funnel_figure(conn) -> Path:
+    """Four different funnel questions, each with its own unit and starting base."""
+    queries = load_named_queries(ROOT / "sql" / "04_funnel.sql")
+    conn.execute(queries["_build_user_funnel"])
+
+    def scalar(name: str) -> dict:
+        columns, rows = run_query(conn, queries[name])
+        if len(rows) != 1:
+            raise AssertionError(f"Expected one row from {name}")
+        return dict(zip(columns, rows[0]))
+
+    ev = scalar("event_level_ratios")
+    loose = scalar("user_level_loose")
+    full = scalar("strict_funnel_full")
+    short = scalar("strict_funnel_24h")
+    setup_style()
+    fig = plt.figure(figsize=(15.8, 11.7))
+    fig.patch.set_facecolor("#EEF2F5")
+    grid = fig.add_gridspec(
+        2, 2, left=0.060, right=0.985, top=0.80, bottom=0.17, wspace=0.22, hspace=0.85
+    )
+    fig.text(
+        0.060, 0.972, "淘宝用户行为 · 转化漏斗的四种口径", fontsize=24, fontweight="bold",
+        color=NAVY, va="top",
+    )
+    fig.text(
+        0.060, 0.930,
+        "同一份 9 日数据，换成不同单位、顺序假设或时间窗，会得到不同的“转化率”。",
+        fontsize=12, color=MUTED, va="top",
+    )
+    fig.text(
+        0.060, 0.895,
+        "主口径 B：用户级宽松漏斗（不要求先后）   ｜   事件级 A 仅供与原文对账   ｜   C / D 加入严格时序",
+        fontsize=10.3, color=TEAL, va="top", fontweight="bold",
+    )
+
+    colors = [NAVY, TEAL, ORANGE]
+
+    def draw_panel(
+        ax, letter: str, title: str, subtitle: str, stages: list[tuple[str, int, str]],
+        step_rates: list[float], overall_rate: float, note: str, muted: bool = False,
+    ) -> None:
+        # stages: (label, count, unit), top to bottom.
+        counts = [item[1] for item in stages]
+        positions = list(range(len(counts)))
+        max_count = max(counts)
+        ax.set_facecolor("#FFFFFF")
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        ax.barh(
+            positions, counts, height=0.55, color=colors, alpha=0.46 if muted else 1.0,
+            edgecolor="none", zorder=2,
+        )
+        ax.set_yticks(positions, [item[0] for item in stages], fontsize=11.2, color=INK)
+        ax.tick_params(axis="y", length=0, pad=10)
+        ax.set_xticks([])
+        ax.set_xlim(0, max_count * 1.69)
+        ax.invert_yaxis()
+        ax.set_ylim(len(counts) - 0.42, -0.58)
+        ax.text(
+            0.0, 1.17, f"{letter}  ·  {title}", transform=ax.transAxes, fontsize=15.5,
+            fontweight="bold", color=NAVY, ha="left", va="center",
+        )
+        ax.text(
+            0.0, 1.075, subtitle, transform=ax.transAxes, fontsize=9.8, color=MUTED,
+            ha="left", va="center",
+        )
+        for index, (label, count, unit) in enumerate(stages):
+            if index == 0:
+                detail = f"{count:,} {unit}\n基准 100%"
+            elif index == len(stages) - 1:
+                detail = f"{count:,} {unit}\n上一步 {step_rates[index - 1]:.2f}%  ·  整体 {overall_rate:.2f}%"
+            else:
+                detail = f"{count:,} {unit}\n上一步 {step_rates[index - 1]:.2f}%"
+            ax.text(
+                count + max_count * 0.020, index, detail, fontsize=9.5, color=INK, va="center",
+                ha="left", linespacing=1.35, fontweight="bold" if not muted else "normal",
+                zorder=4,
+            )
+        ax.text(
+            0.0, -0.25, note, transform=ax.transAxes, fontsize=9.7, color=ORANGE if not muted else MUTED,
+            fontweight="bold", ha="left", va="center",
+        )
+
+    ax_a = fig.add_subplot(grid[0, 0])
+    draw_panel(
+        ax_a, "A", "事件级（仿原文口径，仅供对账）", "单位：事件条数 ｜ 非用户去重 ｜ 不要求先后顺序",
+        [("PV 事件", int(ev["pv_events"]), "条"), ("收藏 + 加购事件", int(ev["interest_events"]), "条"), ("购买事件", int(ev["buy_events"]), "条")],
+        [float(ev["interest_to_pv_event_pct"]), float(ev["buy_to_interest_event_pct"])],
+        float(ev["buy_to_pv_event_pct"]),
+        f"最大单步降幅：第 1 步 {100 - float(ev['interest_to_pv_event_pct']):.2f}%  ｜  比值不是用户转化率",
+        muted=True,
+    )
+    ax_b = fig.add_subplot(grid[0, 1])
+    draw_panel(
+        ax_b, "B", "用户级宽松漏斗（主口径）", "单位：去重用户 ｜ 期内任意时刻出现即算 ｜ 不要求顺序",
+        [("有过 PV", int(loose["pv_users"]), "人"), ("其中有 fav/cart", int(loose["pv_interest_users"]), "人"), ("其中再有 buy", int(loose["loose_complete_users"]), "人")],
+        [float(loose["interest_rate_from_pv_pct"]), float(loose["buy_rate_given_pv_and_interest_pct"])],
+        float(loose["overall_conversion_pct"]),
+        f"最大单步降幅：第 2 步 {100 - float(loose['buy_rate_given_pv_and_interest_pct']):.2f}%  ｜  终点不含无兴趣的直接买家",
+    )
+    ax_c = fig.add_subplot(grid[1, 0])
+    draw_panel(
+        ax_c, "C", "严格时序 · 全 9 天", "存在 PV ＜ fav/cart ＜ buy ｜ 相邻步骤严格更晚的秒",
+        [("有过 PV", int(full["stage1_pv_users"]), "人"), ("之后有 fav/cart", int(full["stage2_pv_then_interest_users"]), "人"), ("之后再购买", int(full["stage3_pv_then_interest_then_buy_users"]), "人")],
+        [float(full["step1_conversion_pct"]), float(full["step2_conversion_pct"])],
+        float(full["overall_conversion_pct"]),
+        f"最大单步降幅：第 2 步 {float(full['step2_drop_pct']):.2f}%  ｜  比宽松主口径少 {int(loose['loose_complete_users']) - int(full['stage3_pv_then_interest_then_buy_users']):,} 人",
+    )
+    ax_d = fig.add_subplot(grid[1, 1])
+    draw_panel(
+        ax_d, "D", "严格时序 · 首次 PV 后 24h", "t0＝首次观测 PV ｜ t0 ＜ 兴趣 ＜ 购买 ≤ t0＋24h",
+        [("有过 PV（起点）", int(short["stage1_pv_users"]), "人"), ("24h 内有 fav/cart", int(short["stage2_pv_then_interest_within24h_users"]), "人"), ("24h 内完成购买", int(short["stage3_pv_then_interest_then_buy_within24h_users"]), "人")],
+        [float(short["step1_conversion_pct"]), float(short["step2_conversion_pct"])],
+        float(short["overall_conversion_pct"]),
+        f"最大单步降幅：第 2 步 {float(short['step2_drop_pct']):.2f}%  ｜  窗口不同，数值不可直接比较",
+    )
+
+    fig.text(
+        0.060, 0.023,
+        "口径：兴趣 = fav 或 cart 任一；购买 = buy。B 只要求期内出现，可能包含购买早于兴趣或同一秒的情况。A 不是转化率。\n"
+        "C/D 要求同一用户存在严格递增的时间路径；D 以每人首次观测 PV 为唯一起点，24h 含终点，同一秒不算先后。数据：清洗后的 UserBehavior（100,095,182 条）。",
+        fontsize=8.8, color=MUTED, va="bottom", linespacing=1.55,
+    )
+    output = ROOT / "figures" / "02_funnel.png"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output, dpi=165, facecolor=fig.get_facecolor(), bbox_inches="tight", pad_inches=0.27)
+    plt.close(fig)
+    print(f"Wrote {output} ({output.stat().st_size:,} bytes)", flush=True)
+    return output
+
+
 def main() -> int:
     conn = connect_db()
     try:
         kpi_figure(conn)
+        funnel_figure(conn)
     finally:
         conn.close()
     return 0
