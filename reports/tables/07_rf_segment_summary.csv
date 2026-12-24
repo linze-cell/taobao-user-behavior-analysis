@@ -1,0 +1,5 @@
+﻿segment_order,segment_code,segment_name,users,user_share_pct,mean_r_days,mean_r_score,mean_f_score,mean_f,median_f,buy_events,buy_event_share_pct,mean_pv_events,pv_events,pv_event_share_pct
+1,high_r_high_f,重要价值客户,118632,17.643,1.37,4.63,4.69,6.625,5.0,785948,38.9892,121.28,14388245,21.5401
+2,low_r_high_f,重要保持客户,67053,9.9721,4.384,2.52,4.6,5.727,5.0,384034,19.0511,133.88,8977057,13.4392
+3,high_r_low_f,一般发展客户,185387,27.5708,1.469,4.53,1.92,1.921,2.0,356130,17.6669,82.0,15200970,22.7568
+4,low_r_low_f,一般挽留客户,301332,44.8141,5.522,2.04,1.63,1.625,1.0,489695,24.2928,93.69,28231163,42.2638

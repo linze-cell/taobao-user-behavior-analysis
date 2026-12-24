@@ -1,0 +1,2 @@
+﻿snapshot_date,scored_buyers,excluded_nonbuyers,min_r_days,max_r_days,mean_r_days,min_f,max_f,mean_f,median_f,total_buy_events,total_pv_events_of_buyers,mean_pv_events_per_scored_buyer,scored_buyers_with_zero_pv
+2017-12-04,672404,315587,1,9,3.5582,1,262,2.9979,2.0,2015807,66797435,99.34,3094

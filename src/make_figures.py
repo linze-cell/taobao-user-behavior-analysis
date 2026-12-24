@@ -650,6 +650,126 @@ def retention_figure(conn) -> Path:
     return output
 
 
+def rf_figure(conn) -> Path:
+    queries = load_named_queries(ROOT / "sql" / "07_rf.sql")
+    for name, sql in queries.items():
+        if name.startswith("_"):
+            conn.execute(sql)
+    columns, rows = run_query(conn, queries["rf_segment_summary"])
+    segments = [dict(zip(columns, row)) for row in rows]
+    if len(segments) != 4 or sum(int(row["users"]) for row in segments) != 672404:
+        raise AssertionError("Unexpected RF segment data for figure")
+    palette = {
+        "重要价值客户": ORANGE,
+        "重要保持客户": PURPLE,
+        "一般发展客户": TEAL,
+        "一般挽留客户": "#6C8EA4",
+    }
+    setup_style()
+    fig = plt.figure(figsize=(15.8, 10.7))
+    fig.patch.set_facecolor("#F3F6F8")
+    grid = fig.add_gridspec(
+        1, 2, width_ratios=[1.13, 1.0], left=0.060, right=0.978, top=0.795, bottom=0.19, wspace=0.23
+    )
+    fig.text(0.060, 0.973, "淘宝用户行为 · RF 用户分层（不含金额 M）", fontsize=24, fontweight="bold", color=NAVY, va="top")
+    fig.text(
+        0.060, 0.931,
+        "快照日 2017-12-04  ·  R = 距最近一次购买的天数（越小越近）  ·  F = 期内购买次数  ·  672,404 名购买用户纳入",
+        fontsize=11.3, color=MUTED, va="top",
+    )
+    fig.text(
+        0.060, 0.889,
+        "用户级 R、F 直接取 20/40/60/80% 分位阈值映射 1–5 分；同值同分，不先排名再排名，所以各段人数不强制各占 20%。",
+        fontsize=10.6, color=TEAL, fontweight="bold", va="top",
+    )
+    ax_left = fig.add_subplot(grid[0, 0])
+    style_axis(ax_left)
+    ax_left.set_facecolor("#FFFFFF")
+    ax_left.set_axisbelow(True)
+    ax_left.grid(axis="x", color=GRID, linewidth=0.9, linestyle=(0, (3, 4)))
+    y_positions = list(range(len(segments)))
+    users = [int(row["users"]) for row in segments]
+    max_users = max(users)
+    ax_left.barh(
+        y_positions, users, height=0.55, color=[palette[row["segment_name"]] for row in segments],
+        zorder=3,
+    )
+    ax_left.set_yticks(y_positions, [row["segment_name"] for row in segments], fontsize=11.2, color=INK)
+    ax_left.tick_params(axis="y", length=0, pad=10)
+    ax_left.invert_yaxis()
+    ax_left.set_xlim(0, max_users * 1.72)
+    ax_left.set_ylim(len(segments) - 0.40, -0.65)
+    ax_left.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value / 10000:.0f}万"))
+    ax_left.set_xlabel("纳入 RF 的购买用户数（万人）", fontsize=10.6, color=MUTED, labelpad=9)
+    ax_left.set_title("A  ·  四群规模与购买次数贡献", loc="left", fontsize=15.2, fontweight="bold", pad=16)
+    for y, row in zip(y_positions, segments):
+        detail = (
+            f"{int(row['users']):,} 人  ·  用户占比 {float(row['user_share_pct']):.2f}%\n"
+            f"贡献购买次数 {float(row['buy_event_share_pct']):.2f}%"
+        )
+        ax_left.text(
+            int(row["users"]) + max_users * 0.020, y, detail, va="center", ha="left",
+            fontsize=9.6, color=INK, linespacing=1.38, fontweight="bold",
+        )
+
+    ax_right = fig.add_subplot(grid[0, 1])
+    style_axis(ax_right)
+    ax_right.set_facecolor("#FFFFFF")
+    ax_right.set_axisbelow(True)
+    ax_right.grid(color=GRID, linewidth=0.8, linestyle=(0, (3, 4)), alpha=0.8)
+    ax_right.axvline(2.5, color="#AAB8C3", linewidth=1.1, linestyle=(0, (4, 3)), zorder=1)
+    ax_right.axhline(3.5, color="#AAB8C3", linewidth=1.1, linestyle=(0, (4, 3)), zorder=1)
+    xs = [float(row["mean_r_days"]) for row in segments]
+    ys = [float(row["mean_f"]) for row in segments]
+    sizes = [int(row["users"]) / 160.0 for row in segments]
+    for row, x, y, size in zip(segments, xs, ys, sizes):
+        ax_right.scatter(
+            [x], [y], s=size, color=palette[row["segment_name"]], alpha=0.92,
+            edgecolor="#FFFFFF", linewidth=2.0, zorder=4,
+        )
+    ax_right.set_xlim(0.6, 6.4)
+    ax_right.set_ylim(0.65, 7.85)
+    ax_right.set_xlabel("组内平均 R：距快照的天数（越小越近）", fontsize=10.6, color=MUTED, labelpad=9)
+    ax_right.set_ylabel("组内平均 F：期内购买次数（次/人）", fontsize=10.6, color=INK, labelpad=10)
+    ax_right.set_title("B  ·  四群位置：平均 R 与平均 F", loc="left", fontsize=15.2, fontweight="bold", pad=16)
+    offsets = {
+        "重要价值客户": (1.48, 7.10),
+        "重要保持客户": (4.15, 6.80),
+        "一般发展客户": (1.92, 2.52),
+        "一般挽留客户": (4.55, 1.05),
+    }
+    aligns = {
+        "重要价值客户": "left",
+        "重要保持客户": "left",
+        "一般发展客户": "left",
+        "一般挽留客户": "right",
+    }
+    for row, x, y in zip(segments, xs, ys):
+        name = row["segment_name"]
+        tx, ty = offsets[name]
+        ax_right.annotate(
+            f"{name}\n均R {x:.2f} 天  ·  均F {y:.2f} 次", xy=(x, y), xytext=(tx, ty),
+            fontsize=9.6, color=palette[name], fontweight="bold", ha=aligns[name], va="center",
+            linespacing=1.36,
+            arrowprops={"arrowstyle": "-", "color": palette[name], "linewidth": 1.1, "shrinkA": 3, "shrinkB": 6},
+            zorder=6,
+        )
+    ax_right.text(0.985, 0.025, "气泡面积 ∝ 该群用户数", transform=ax_right.transAxes, ha="right", va="bottom", fontsize=9.2, color=MUTED)
+    ax_right.text(0.985, 0.958, "右上：历史高频、较久未买", transform=ax_right.transAxes, ha="right", va="top", fontsize=8.9, color="#8A98A4")
+    ax_right.text(0.015, 0.958, "左上：近期且高频", transform=ax_right.transAxes, ha="left", va="top", fontsize=8.9, color="#8A98A4")
+    fig.text(
+        0.060, 0.023,
+        "四象限：R评分≥4 为高R（实际 R≤2 天），F评分≥4 为高F（实际 F≥4 次）；蓝色虚线仅为象限分界示意。群标签是经营假设，不是营收/利润结论。\n"
+        "B 为四群的组均值气泡，不是每个用户散点；F 为去重后购买事件条数，不是订单数。字段无金额，只有 RF、没有 M；文件名沿用清单的 04_rfm_segments.png。来源：清洗后的 UserBehavior。",
+        fontsize=8.8, color=MUTED, va="bottom", linespacing=1.55,
+    )
+    output = ROOT / "figures" / "04_rfm_segments.png"
+    fig.savefig(output, dpi=165, facecolor=fig.get_facecolor(), bbox_inches="tight", pad_inches=0.27)
+    plt.close(fig)
+    print(f"Wrote {output} ({output.stat().st_size:,} bytes)", flush=True)
+    return output
+
+
 def main() -> int:
     conn = connect_db()
     try:
@@ -658,6 +778,7 @@ def main() -> int:
         hourly_figure(conn)
         weekday_figure(conn)
         retention_figure(conn)
+        rf_figure(conn)
     finally:
         conn.close()
     return 0
