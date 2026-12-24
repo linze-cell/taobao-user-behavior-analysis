@@ -1,0 +1,2 @@
+﻿raw_rows,after_full_row_dedup_rows,rows_removed_by_dedup,after_dedup_and_window_rows,rows_removed_by_window_after_dedup,after_all_rules_rows,rows_removed_by_validation,actual_clean_table_rows
+100150807,100150758,49,100095182,55576,100095182,0,100095182

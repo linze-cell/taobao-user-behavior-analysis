@@ -7,7 +7,7 @@
 > 原项目使用 Hive；本仓库以 DuckDB 单机重写，并针对口径问题做可复算的改进。
 > 本项目定位为**个人项目 · 开源项目复现与改进**。
 
-**当前状态：进行中（阶段 0–1 已完成）。** 原始数据已取得并建入 DuckDB，数据画像与质量发现见 [reports/01_data_profile.md](reports/01_data_profile.md)；后续清洗、专题分析与最终报告仍在进行。README 的亮点数字将在全部口径定稿后补充，暂不引用任何未经复算的结论。
+**当前状态：进行中（阶段 0–2 已完成）。** 原始数据已取得并建入 DuckDB；已完成去重、显式北京时间转换、时间窗过滤和行为校验，落成 `ub` 表与本地 Parquet。数据画像见 [reports/01_data_profile.md](reports/01_data_profile.md)，清洗规则、时区验证及去重敏感性见 [reports/02_data_cleaning.md](reports/02_data_cleaning.md)。后续专题分析与最终报告仍在进行，README 的亮点数字将在全部口径定稿后补充。
 
 ## 目标
 

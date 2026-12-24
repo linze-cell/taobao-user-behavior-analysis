@@ -1,4 +1,4 @@
-"""Load the raw UserBehavior CSV into DuckDB with an explicit schema."""
+"""Build the raw table, cleaned DuckDB table and analysis Parquet from UserBehavior.csv."""
 
 from __future__ import annotations
 
@@ -39,6 +39,10 @@ def main() -> int:
     queries = load_named_queries(ROOT / "sql" / "01_load_and_profile.sql")
     if "load_raw" not in queries:
         raise RuntimeError("sql/01_load_and_profile.sql must define the load_raw query")
+    clean_queries = load_named_queries(ROOT / "sql" / "02_clean.sql")
+    for name in ("build_clean_table", "export_parquet"):
+        if name not in clean_queries:
+            raise RuntimeError(f"sql/02_clean.sql must define the {name} query")
 
     conn = duckdb.connect(str(args.db))
     configure(conn, args.threads, args.memory_limit)
@@ -51,6 +55,27 @@ def main() -> int:
     rows, columns = conn.execute("SELECT count(*) FROM ub_raw").fetchone()[0], len(conn.execute("DESCRIBE ub_raw").fetchall())
     print(f"Loaded ub_raw: rows={rows:,}, columns={columns}, seconds={time.time() - started:.1f}", flush=True)
     print("Schema:", conn.execute("DESCRIBE ub_raw").fetchall(), flush=True)
+
+    clean_started = time.time()
+    print("Cleaning: full-row DISTINCT -> Asia/Shanghai window -> valid behavior types", flush=True)
+    conn.execute(clean_queries["build_clean_table"])
+    clean_rows = conn.execute("SELECT count(*) FROM ub").fetchone()[0]
+    print(f"Built ub: rows={clean_rows:,}, seconds={time.time() - clean_started:.1f}", flush=True)
+    print("Schema:", conn.execute("DESCRIBE ub").fetchall(), flush=True)
+
+    parquet = ROOT / "data" / "clean" / "ub.parquet"
+    if parquet.exists():
+        parquet.unlink()
+    export_started = time.time()
+    conn.execute(clean_queries["export_parquet"])
+    parquet_rows = conn.execute("SELECT count(*) FROM read_parquet('data/clean/ub.parquet')").fetchone()[0]
+    if parquet_rows != clean_rows:
+        raise RuntimeError(f"Parquet row count {parquet_rows:,} != ub row count {clean_rows:,}")
+    print(
+        f"Wrote {parquet} ({parquet.stat().st_size:,} bytes): rows={parquet_rows:,}, seconds={time.time() - export_started:.1f}",
+        flush=True,
+    )
+    print(f"Done: raw={rows:,}, cleaned={clean_rows:,}, removed={rows - clean_rows:,}, total_seconds={time.time() - started:.1f}", flush=True)
     conn.close()
     return 0
 

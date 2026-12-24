@@ -1,0 +1,3 @@
+﻿caliber,row_count,pv_events,pv_users,fav_events,cart_events,fav_cart_events,buy_events,buy_users,active_users,buy_events_per_100_pv
+primary_dedup,100095182,89660671,984105,2888258,5530446,8418704,2015807,672404,987991,2.248262
+keep_duplicates,100095231,89660688,984105,2888258,5530446,8418704,2015839,672404,987991,2.248297
