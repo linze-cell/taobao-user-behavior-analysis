@@ -1,0 +1,5 @@
+﻿behavior_type,weekday_calendar_days,weekend_calendar_days,weekday_events,weekend_events,weekday_avg_events_per_day,weekend_avg_events_per_day,weekend_lift_pct
+pv,5,4,46172892,43487779,9234578.4,10871944.75,17.73
+cart,5,4,2816015,2714431,563203.0,678607.75,20.49
+fav,5,4,1488287,1399971,297657.4,349992.75,17.58
+buy,5,4,1093368,922439,218673.6,230609.75,5.46

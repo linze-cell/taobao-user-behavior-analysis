@@ -7,7 +7,7 @@
 > 原项目使用 Hive；本仓库以 DuckDB 单机重写，并针对口径问题做可复算的改进。
 > 本项目定位为**个人项目 · 开源项目复现与改进**。
 
-**当前状态：进行中（阶段 0–4 已完成）。** 原始数据已取得并建入 DuckDB；已完成去重、显式北京时间转换、时间窗过滤和行为校验，落成 `ub` 表与本地 Parquet。数据画像见 [reports/01_data_profile.md](reports/01_data_profile.md)，清洗规则、时区验证及去重敏感性见 [reports/02_data_cleaning.md](reports/02_data_cleaning.md)，流量与整体 KPI 见 [reports/03_kpi.md](reports/03_kpi.md) 及 [每日流量与购买趋势图](figures/01_daily_traffic.png)，事件级/用户级/严格时序漏斗见 [reports/04_funnel.md](reports/04_funnel.md) 及 [四种口径漏斗图](figures/02_funnel.png)。后续专题分析与最终报告仍在进行，README 的亮点数字将在全部口径定稿后补充。
+**当前状态：进行中（阶段 0–5 已完成）。** 原始数据已取得并建入 DuckDB；已完成去重、显式北京时间转换、时间窗过滤和行为校验，落成 `ub` 表与本地 Parquet。数据画像见 [reports/01_data_profile.md](reports/01_data_profile.md)，清洗规则、时区验证及去重敏感性见 [reports/02_data_cleaning.md](reports/02_data_cleaning.md)，流量与整体 KPI 见 [reports/03_kpi.md](reports/03_kpi.md) 及 [每日流量与购买趋势图](figures/01_daily_traffic.png)，事件级/用户级/严格时序漏斗见 [reports/04_funnel.md](reports/04_funnel.md) 及 [四种口径漏斗图](figures/02_funnel.png)，24 小时与星期分布见 [reports/05_time.md](reports/05_time.md)、[24 小时节律图](figures/05_hourly_pattern.png) 与 [星期节律图](figures/06_weekday_pattern.png)。后续专题分析与最终报告仍在进行，README 的亮点数字将在全部口径定稿后补充。
 
 ## 目标
 

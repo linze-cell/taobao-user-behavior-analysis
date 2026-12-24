@@ -1,0 +1,8 @@
+﻿weekday_number,weekday_name,calendar_days,total_events,avg_events_per_calendar_day,pct_of_total_events
+1,Monday,1,10101145,10101145.0,10.0915
+2,Tuesday,1,9878186,9878186.0,9.8688
+3,Wednesday,1,10284068,10284068.0,10.2743
+4,Thursday,1,10447736,10447736.0,10.4378
+5,Friday,1,10859427,10859427.0,10.8491
+6,Saturday,2,24197869,12098934.5,24.1749
+7,Sunday,2,24326751,12163375.5,24.3036

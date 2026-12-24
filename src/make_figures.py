@@ -23,6 +23,7 @@ NAVY = "#17324D"
 TEAL = "#0F8B8D"
 ORANGE = "#D8663A"
 PURPLE = "#7251A5"
+GOLD = "#C18B24"
 INK = "#243746"
 MUTED = "#607381"
 GRID = "#D7E0E8"
@@ -331,11 +332,230 @@ def funnel_figure(conn) -> Path:
     return output
 
 
+def hourly_figure(conn) -> Path:
+    queries = load_named_queries(ROOT / "sql" / "05_time.sql")
+    columns, rows = run_query(conn, queries["hourly_behavior_distribution"])
+    long = [dict(zip(columns, row)) for row in rows]
+    columns, rows = run_query(conn, queries["hourly_totals"])
+    totals = [dict(zip(columns, row)) for row in rows]
+    by_hour = {int(row["event_hour_beijing"]): row for row in totals}
+    by_key = {(int(row["event_hour_beijing"]), row["behavior_type"]): row for row in long}
+    hours = list(range(24))
+    total_values = [int(by_hour[hour]["event_count"]) for hour in hours]
+    peak_count = max(total_values)
+    trough_count = min(total_values)
+    peak_hour = total_values.index(peak_count)
+    trough_hour = total_values.index(trough_count)
+    if len(totals) != 24 or sum(total_values) != 100095182:
+        raise AssertionError("Unexpected hourly data for figure")
+    setup_style()
+    fig = plt.figure(figsize=(15.5, 10.9))
+    fig.patch.set_facecolor("#F3F6F8")
+    grid = fig.add_gridspec(
+        2, 1, height_ratios=[1.0, 1.18], left=0.075, right=0.965, top=0.825, bottom=0.145, hspace=0.47
+    )
+    fig.text(0.06, 0.973, "淘宝用户行为 · 24 小时活跃节律", fontsize=24, fontweight="bold", color=NAVY, va="top")
+    fig.text(
+        0.06, 0.932,
+        "2017-11-25 — 2017-12-03  ·  北京时间  ·  清洗后 100,095,182 条合法行为  ·  9 个完整自然日",
+        fontsize=11.3, color=MUTED, va="top",
+    )
+
+    ax_top = fig.add_subplot(grid[0])
+    style_axis(ax_top)
+    ax_top.set_facecolor("#FFFFFF")
+    ax_top.set_axisbelow(True)
+    ax_top.grid(axis="y", color=GRID, linewidth=0.9, linestyle=(0, (3, 4)))
+    for hour, value in zip(hours, total_values):
+        if hour == peak_hour:
+            color = ORANGE
+        elif hour == trough_hour:
+            color = TEAL
+        else:
+            color = "#8FA8BB"
+        ax_top.bar(hour, value, width=0.70, color=color, alpha=1.0 if hour in (peak_hour, trough_hour) else 0.72, zorder=3)
+    ax_top.set_ylim(0, peak_count * 1.27)
+    ax_top.set_xlim(-0.65, 23.65)
+    ax_top.set_xticks(hours, [f"{hour:02d}" for hour in hours])
+    ax_top.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value / 1e6:.1f}M"))
+    ax_top.set_ylabel("四类行为合计事件数（条）", fontsize=11, color=INK, labelpad=10)
+    ax_top.set_xlabel("北京时间（小时）", fontsize=10.5, color=MUTED, labelpad=8)
+    ax_top.set_title("A  ·  全天合计：晚间 20–22 时是主高峰，凌晨 04 时最低", loc="left", fontsize=15.2, fontweight="bold", pad=16)
+    peak = by_hour[peak_hour]
+    trough = by_hour[trough_hour]
+    ax_top.annotate(
+        f"峰值  {peak_hour:02d} 时\n{peak_count:,} 条  ·  日均 {float(peak['avg_events_per_day']):,.2f} 条",
+        xy=(peak_hour, peak_count), xytext=(14.5, peak_count * 1.060),
+        fontsize=10.1, color=ORANGE, fontweight="bold", linespacing=1.4, va="center",
+        arrowprops={"arrowstyle": "-", "color": ORANGE, "linewidth": 1.3, "shrinkA": 4, "shrinkB": 5},
+        bbox={"boxstyle": "round,pad=0.48", "facecolor": "#FFFFFF", "edgecolor": GRID, "linewidth": 0.9},
+        zorder=6,
+    )
+    ax_top.annotate(
+        f"低谷  {trough_hour:02d} 时\n{trough_count:,} 条  ·  日均 {float(trough['avg_events_per_day']):,.2f} 条",
+        xy=(trough_hour, trough_count), xytext=(5.8, peak_count * 0.39),
+        fontsize=10.1, color=TEAL, fontweight="bold", linespacing=1.4, va="center",
+        arrowprops={"arrowstyle": "-", "color": TEAL, "linewidth": 1.3, "shrinkA": 4, "shrinkB": 5},
+        bbox={"boxstyle": "round,pad=0.48", "facecolor": "#FFFFFF", "edgecolor": GRID, "linewidth": 0.9},
+        zorder=6,
+    )
+
+    ax_bottom = fig.add_subplot(grid[1])
+    style_axis(ax_bottom)
+    ax_bottom.set_facecolor("#FFFFFF")
+    ax_bottom.set_axisbelow(True)
+    ax_bottom.grid(axis="y", color=GRID, linewidth=0.9, linestyle=(0, (3, 4)))
+    ax_bottom.axvspan(20.5, 22.5, color=ORANGE, alpha=0.065, zorder=0)
+    palette = {"pv": NAVY, "fav": GOLD, "cart": TEAL, "buy": ORANGE}
+    markers = {"pv": "o", "fav": "s", "cart": "D", "buy": "^"}
+    labels = {"pv": "pv 浏览", "fav": "fav 收藏", "cart": "cart 加购", "buy": "buy 购买"}
+    widths = {"pv": 2.7, "fav": 2.0, "cart": 2.1, "buy": 2.5}
+    for behavior in ["pv", "fav", "cart", "buy"]:
+        values = [float(by_key[(hour, behavior)]["pct_within_behavior"]) for hour in hours]
+        behavior_peak = max(range(24), key=lambda hour: values[hour])
+        ax_bottom.plot(
+            hours, values, color=palette[behavior], linewidth=widths[behavior], marker=markers[behavior],
+            markersize=5.0, markerfacecolor="#FFFFFF", markeredgewidth=1.6,
+            label=f"{labels[behavior]} · 峰 {behavior_peak:02d} 时", zorder=4,
+        )
+        ax_bottom.scatter([behavior_peak], [values[behavior_peak]], s=54, color=palette[behavior], edgecolor="#FFFFFF", linewidth=1.1, zorder=6)
+    ax_bottom.set_xlim(-0.65, 23.65)
+    ax_bottom.set_xticks(hours, [f"{hour:02d}" for hour in hours])
+    ax_bottom.set_ylim(0, 9.75)
+    ax_bottom.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:.0f}%"))
+    ax_bottom.set_ylabel("占该行为全期总次数的比例", fontsize=11, color=INK, labelpad=10)
+    ax_bottom.set_xlabel("北京时间（小时）", fontsize=10.5, color=MUTED, labelpad=8)
+    ax_bottom.set_title("B  ·  分行为的 24 小时节律：各自归一化后比较峰谷形状", loc="left", fontsize=15.2, fontweight="bold", pad=16)
+    ax_bottom.legend(
+        loc="upper center", bbox_to_anchor=(0.5, 1.015), ncol=4, fontsize=10.0, frameon=True,
+        facecolor="#FFFFFF", edgecolor=GRID, framealpha=0.97, columnspacing=1.6, handlelength=2.5,
+    )
+    ax_bottom.text(
+        21.5, 9.27, "20–22 时", ha="center", va="center", fontsize=9.5, color=ORANGE, fontweight="bold",
+    )
+    fig.text(
+        0.06, 0.031,
+        "口径：小时从北京时间 dt 提取；日均 = 该小时 9 天总次数 ÷ 9。B 图每条线各自除以该行为全期总次数，只比较小时形状，不代表绝对量级相同。\n"
+        "四类合法行为为 pv / fav / cart / buy；总事件量以 A 图为准。来源：阿里天池 UserBehavior 数据集（Kaggle 镜像，经清洗）。",
+        fontsize=8.8, color=MUTED, va="bottom", linespacing=1.55,
+    )
+    output = ROOT / "figures" / "05_hourly_pattern.png"
+    fig.savefig(output, dpi=165, facecolor=fig.get_facecolor(), bbox_inches="tight", pad_inches=0.27)
+    plt.close(fig)
+    print(f"Wrote {output} ({output.stat().st_size:,} bytes)", flush=True)
+    return output
+
+
+def weekday_figure(conn) -> Path:
+    queries = load_named_queries(ROOT / "sql" / "05_time.sql")
+    columns, rows = run_query(conn, queries["weekday_totals"])
+    weekdays = [dict(zip(columns, row)) for row in rows]
+    columns, rows = run_query(conn, queries["weekend_weekday_by_behavior"])
+    behavior_lift = [dict(zip(columns, row)) for row in rows]
+    columns, rows = run_query(conn, queries["weekend_weekday_overall"])
+    day_types = {row[0]: {"calendar_days": int(row[1]), "total_events": int(row[2]), "avg": float(row[3])} for row in rows}
+    if len(weekdays) != 7 or len(behavior_lift) != 4:
+        raise AssertionError("Unexpected weekday data for figure")
+    weekday_avg = day_types["weekday_mon_fri"]["avg"]
+    weekend_avg = day_types["weekend_sat_sun"]["avg"]
+    pooled_lift = (weekend_avg / weekday_avg - 1.0) * 100.0
+    columns_i, rows_i = run_query(conn, queries["weekend_instances_overall"])
+    inst = [dict(zip(columns_i, row)) for row in rows_i]
+    first_avg = next(row["avg_events_per_day"] for row in inst if row["weekend_instance"] == "first_weekend")
+    last_avg = next(row["avg_events_per_day"] for row in inst if row["weekend_instance"] == "last_weekend")
+    first_lift = (float(first_avg) / weekday_avg - 1.0) * 100.0
+    last_lift = (float(last_avg) / weekday_avg - 1.0) * 100.0
+
+    setup_style()
+    fig = plt.figure(figsize=(15.6, 9.6))
+    fig.patch.set_facecolor("#F3F6F8")
+    grid = fig.add_gridspec(
+        1, 2, width_ratios=[1.42, 1.0], left=0.065, right=0.975, top=0.78, bottom=0.205, wspace=0.27
+    )
+    fig.text(0.06, 0.974, "淘宝用户行为 · 星期节律与周末差异", fontsize=24, fontweight="bold", color=NAVY, va="top")
+    fig.text(
+        0.06, 0.931,
+        "全 9 天 · 周六、周日各出现 2 天，周一至周五各 1 天  ·  按实际出现天数取日均后再比较",
+        fontsize=11.3, color=MUTED, va="top",
+    )
+    ax_left = fig.add_subplot(grid[0, 0])
+    style_axis(ax_left)
+    ax_left.set_facecolor("#FFFFFF")
+    ax_left.set_axisbelow(True)
+    ax_left.grid(axis="y", color=GRID, linewidth=0.9, linestyle=(0, (3, 4)))
+    names = {"Monday": "周一", "Tuesday": "周二", "Wednesday": "周三", "Thursday": "周四", "Friday": "周五", "Saturday": "周六", "Sunday": "周日"}
+    x = list(range(7))
+    values = [float(row["avg_events_per_calendar_day"]) for row in weekdays]
+    colors = ["#6889A0"] * 5 + [ORANGE] * 2
+    bars = ax_left.bar(x, values, width=0.62, color=colors, zorder=3)
+    ax_left.set_xticks(
+        x,
+        [f"{names[row['weekday_name']]}\n×{int(row['calendar_days'])} 天" for row in weekdays],
+    )
+    ax_left.set_ylim(0, max(values) * 1.24)
+    ax_left.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value / 1e6:.1f}M"))
+    ax_left.set_ylabel("该星期几的日均事件数（条）", fontsize=11, color=INK, labelpad=10)
+    ax_left.set_title("A  ·  各星期几的日均事件数", loc="left", fontsize=15.2, fontweight="bold", pad=16)
+    overall_avg = sum(int(row["total_events"]) for row in weekdays) / 9.0
+    ax_left.axhline(overall_avg, color=PURPLE, linewidth=1.5, linestyle=(0, (4, 3)), zorder=5)
+    ax_left.text(
+        -0.38, overall_avg + max(values) * 0.012, f"9 日整体日均 {overall_avg / 1e6:.2f}M",
+        ha="left", va="bottom", fontsize=9.7, color=PURPLE, fontweight="bold",
+        bbox={"boxstyle": "round,pad=0.18", "facecolor": "#FFFFFF", "edgecolor": "none", "alpha": 0.92},
+    )
+    for idx, (bar, row, value) in enumerate(zip(bars, weekdays, values)):
+        lift = (value / weekday_avg - 1.0) * 100.0
+        if idx < 5:
+            label = f"{value / 1e6:.2f}M"
+        else:
+            label = f"{value / 1e6:.2f}M\n({lift:+.2f}%)"
+        ax_left.text(
+            bar.get_x() + bar.get_width() / 2, value + max(values) * 0.023, label,
+            ha="center", va="bottom", fontsize=9.8 if idx < 5 else 9.3,
+            color=INK if idx < 5 else ORANGE, fontweight="bold" if idx >= 5 else "normal", linespacing=1.35,
+        )
+
+    ax_right = fig.add_subplot(grid[0, 1])
+    style_axis(ax_right)
+    ax_right.set_facecolor("#FFFFFF")
+    ax_right.set_axisbelow(True)
+    ax_right.grid(axis="x", color=GRID, linewidth=0.9, linestyle=(0, (3, 4)))
+    ordered = ["pv", "fav", "cart", "buy"]
+    lift_lookup = {row["behavior_type"]: row for row in behavior_lift}
+    palette = {"pv": NAVY, "fav": GOLD, "cart": TEAL, "buy": ORANGE}
+    y_positions = list(range(len(ordered)))
+    lifts = [float(lift_lookup[behavior]["weekend_lift_pct"]) for behavior in ordered]
+    labels = {"pv": "pv 浏览", "fav": "fav 收藏", "cart": "cart 加购", "buy": "buy 购买"}
+    ax_right.barh(y_positions, lifts, height=0.50, color=[palette[b] for b in ordered], zorder=3)
+    ax_right.set_yticks(y_positions, [labels[b] for b in ordered], fontsize=11)
+    ax_right.invert_yaxis()
+    ax_right.set_xlim(0, max(lifts) * 1.35)
+    ax_right.set_ylim(len(ordered) - 0.38, -0.62)
+    ax_right.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:.0f}%"))
+    ax_right.set_xlabel("周末日均相对工作日日均的增幅", fontsize=10.5, color=MUTED, labelpad=8)
+    ax_right.set_title("B  ·  周末相对工作日的日均增幅（按行为）", loc="left", fontsize=15.0, fontweight="bold", pad=16)
+    for ypos, lift in zip(y_positions, lifts):
+        ax_right.text(lift + max(lifts) * 0.022, ypos, f"+{lift:.2f}%", va="center", ha="left", fontsize=11.0, color=INK, fontweight="bold")
+    fig.text(
+        0.06, 0.030,
+        f"周末（4 个日历日）日均 {weekend_avg / 1e6:.2f}M，较工作日（5 天）{weekday_avg / 1e6:.2f}M 高 {pooled_lift:+.2f}%。但首个周末日均仅较工作日 {first_lift:+.2f}%，末个周末 {last_lift:+.2f}%。\n"
+        "周末效应主要由临近双 12 的末周末（12-02～03）带动，不能把汇总差异全部归因于星期几；日均均按实际出现日历天数计算。来源：清洗后的 UserBehavior。",
+        fontsize=8.8, color=MUTED, va="bottom", linespacing=1.55,
+    )
+    output = ROOT / "figures" / "06_weekday_pattern.png"
+    fig.savefig(output, dpi=165, facecolor=fig.get_facecolor(), bbox_inches="tight", pad_inches=0.27)
+    plt.close(fig)
+    print(f"Wrote {output} ({output.stat().st_size:,} bytes)", flush=True)
+    return output
+
+
 def main() -> int:
     conn = connect_db()
     try:
         kpi_figure(conn)
         funnel_figure(conn)
+        hourly_figure(conn)
+        weekday_figure(conn)
     finally:
         conn.close()
     return 0
