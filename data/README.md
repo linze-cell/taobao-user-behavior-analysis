@@ -51,7 +51,7 @@ PowerShell 复算 CSV：
 - `data/clean/ub.duckdb`：含原始表 `ub_raw` 与分析表 `ub`。
 - `data/clean/ub.parquet`：`ub` 的 ZSTD 压缩 Parquet，6 列 `user_id, item_id, category_id, behavior_type, ts, dt`；`dt` 为显式换算后的北京时间 `TIMESTAMP`。
 - 清洗后 **100,095,182 行**，覆盖 2017-11-25～2017-12-03 共 9 个北京时间日期。相对原始减少 55,625 行：完全重复的冗余副本 49 行、去重后窗外 55,576 行、窗口内非法行为 0 行。详见 [清洗报告](../reports/02_data_cleaning.md)。
-- 这次本机生成的 Parquet 为 1,480,060,601 字节；不同 DuckDB/Parquet 版本的编码与文件字节数可能不同，验收以行数、列类型、时间范围与查询结果为准。派生文件不提交、不再分发。
+- Parquet 约 1.48 GB；不同 DuckDB/Parquet 版本、并行写出与重复构建可能令文件字节数略有差异，因此不把 Parquet 字节数当固定验收值。验收以行数、列类型、时间范围、查询结果和原始 CSV 的固定 SHA-256 为准。派生文件不提交、不再分发。
 
 ## 5. 许可与使用边界
 

@@ -198,7 +198,7 @@ SELECT
     sum(cohort_size) AS eligible_users,
     sum(retained_users) AS retained_users,
     round(100.0 * sum(retained_users) / sum(cohort_size), 4) AS weighted_retention_pct,
-    round(avg(retention_pct), 4) AS unweighted_mean_cohort_pct,
+    round(CAST(sum(CAST(retention_pct AS DECIMAL(18, 4))) AS DECIMAL(18, 4)) / count(*), 4) AS unweighted_mean_cohort_pct,
     min(retention_pct) AS min_cohort_pct,
     max(retention_pct) AS max_cohort_pct
 FROM retention_panel

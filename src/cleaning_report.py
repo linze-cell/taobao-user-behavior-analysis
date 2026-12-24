@@ -202,7 +202,6 @@ def main() -> int:
         f"| 清洗后仍五列完全重复的组 | {remaining_duplicates} |",
         f"| Parquet 独立回读行数 | {comma(parquet['parquet_rows'])} |",
         f"| Parquet 行为种类 / `dt` 空值 | {int(parquet['behavior_kinds'])} / {int(parquet['null_dt_rows'])} |",
-        f"| 本次本机 Parquet 文件大小 | {comma(parquet_path.stat().st_size)} 字节 |",
         "",
         "Parquet 的行数、最小/最大 `ts` 与北京时间 `dt`、行为种类均与 DuckDB `ub` 一致；文件由 `COPY ub TO 'data/clean/ub.parquet' (FORMAT PARQUET, COMPRESSION ZSTD)` 生成，"
         "位于被 `.gitignore` 忽略的本地数据目录。",

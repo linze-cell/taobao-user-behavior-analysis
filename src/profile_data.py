@@ -165,7 +165,7 @@ def main() -> int:
         "",
     ]
     lines += markdown_table(
-        ["列 | 空值数"],
+        ["列", "空值数"],
         [[name, comma(nulls[f"{name}_nulls"])] for name in ["user_id", "item_id", "category_id", "behavior_type", "ts"]],
         right={1},
     )

@@ -44,13 +44,18 @@ def main() -> int:
         if name not in clean_queries:
             raise RuntimeError(f"sql/02_clean.sql must define the {name} query")
 
-    conn = duckdb.connect(str(args.db))
+    # Build into a fresh sibling file, then replace the published DB only after success.
+    # This makes reruns a clean rebuild instead of accumulating freed blocks in one DuckDB file.
+    work_db = args.db.with_name(args.db.stem + ".building" + args.db.suffix)
+    if work_db.exists():
+        work_db.unlink()
+    conn = duckdb.connect(str(work_db))
     configure(conn, args.threads, args.memory_limit)
     temp_dir = args.db.parent / "tmp"
     temp_dir.mkdir(parents=True, exist_ok=True)
     conn.execute(f"SET temp_directory='{temp_dir.as_posix()}'")
     started = time.time()
-    print(f"Loading {csv_path} ({csv_path.stat().st_size:,} bytes) -> {args.db}", flush=True)
+    print(f"Loading {csv_path} ({csv_path.stat().st_size:,} bytes) -> {work_db}", flush=True)
     conn.execute(queries["load_raw"], [str(csv_path)])
     rows, columns = conn.execute("SELECT count(*) FROM ub_raw").fetchone()[0], len(conn.execute("DESCRIBE ub_raw").fetchall())
     print(f"Loaded ub_raw: rows={rows:,}, columns={columns}, seconds={time.time() - started:.1f}", flush=True)
@@ -77,6 +82,8 @@ def main() -> int:
     )
     print(f"Done: raw={rows:,}, cleaned={clean_rows:,}, removed={rows - clean_rows:,}, total_seconds={time.time() - started:.1f}", flush=True)
     conn.close()
+    os.replace(work_db, args.db)
+    print(f"Published clean database: {args.db} ({args.db.stat().st_size:,} bytes)", flush=True)
     return 0
 
 

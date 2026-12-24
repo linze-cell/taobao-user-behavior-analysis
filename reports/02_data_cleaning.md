@@ -53,7 +53,6 @@
 | 清洗后仍五列完全重复的组 | 0 |
 | Parquet 独立回读行数 | 100,095,182 |
 | Parquet 行为种类 / `dt` 空值 | 4 / 0 |
-| 本次本机 Parquet 文件大小 | 1,480,060,601 字节 |
 
 Parquet 的行数、最小/最大 `ts` 与北京时间 `dt`、行为种类均与 DuckDB `ub` 一致；文件由 `COPY ub TO 'data/clean/ub.parquet' (FORMAT PARQUET, COMPRESSION ZSTD)` 生成，位于被 `.gitignore` 忽略的本地数据目录。
 
