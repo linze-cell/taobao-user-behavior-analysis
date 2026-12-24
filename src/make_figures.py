@@ -11,9 +11,12 @@ os.environ.setdefault("MPLCONFIGDIR", str(ROOT / ".venv" / "mplconfig"))
 
 import duckdb  # noqa: E402
 import matplotlib  # noqa: E402
+import numpy as np  # noqa: E402
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+from matplotlib.patches import Rectangle  # noqa: E402
 from matplotlib.ticker import FuncFormatter  # noqa: E402
 
 from sql_runner import load_named_queries, run_query  # noqa: E402
@@ -549,6 +552,104 @@ def weekday_figure(conn) -> Path:
     return output
 
 
+def retention_figure(conn) -> Path:
+    queries = load_named_queries(ROOT / "sql" / "06_retention.sql")
+    for name, sql in queries.items():
+        if name.startswith("_"):
+            conn.execute(sql)
+    columns, rows = run_query(conn, queries["retention_panel"])
+    panel = [dict(zip(columns, row)) for row in rows]
+    columns, rows = run_query(conn, queries["cohort_sizes"])
+    cohorts = [dict(zip(columns, row)) for row in rows]
+    columns, rows = run_query(conn, queries["retention_by_offset"])
+    summary = {int(row[0]): {"weighted": float(row[4])} for row in rows}
+    if len(panel) != 45 or len(cohorts) != 9:
+        raise AssertionError("Unexpected retention panel shape for figure")
+    cohort_order = [row["cohort_day"] for row in cohorts]
+    matrix = np.full((9, 9), np.nan, dtype=float)
+    for row in panel:
+        matrix[cohort_order.index(row["cohort_day"]), int(row["day_offset"])] = float(row["retention_pct"])
+    if not (np.nanmax(matrix) == 100.0 and np.isfinite(matrix).sum() == 45 and matrix[0, 0] == 100.0):
+        raise AssertionError("Unexpected retention values for figure")
+    setup_style()
+    fig = plt.figure(figsize=(15.8, 10.7))
+    fig.patch.set_facecolor("#F3F6F8")
+    ax = fig.add_axes([0.275, 0.195, 0.665, 0.595])
+    ax.set_facecolor("#E9EDEF")
+    cmap = LinearSegmentedColormap.from_list(
+        "retention_teal", ["#E9F5F0", "#B7E0D4", "#79C3B9", "#319A9C", "#176B80", "#17324D"]
+    )
+    cmap.set_bad("#E9EDEF")
+    vmin, vmax = 55.0, 100.0
+    image = ax.imshow(np.ma.masked_invalid(matrix), cmap=cmap, vmin=vmin, vmax=vmax, aspect="auto", interpolation="nearest")
+    dates_cn = ["周六", "周日", "周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+    row_labels = [
+        f"{row['cohort_day']:%m-%d} {dates_cn[index]}  ·  n = {int(row['cohort_size']):,}"
+        for index, row in enumerate(cohorts)
+    ]
+    ax.set_yticks(range(9), row_labels, fontsize=10.3, color=INK)
+    ax.tick_params(axis="y", length=0, pad=10)
+    column_labels = [
+        "D0\n当日", "D1\n次日", "D2\n第2日", "D3\n第3日", "D4\n第4日",
+        "D5\n第5日", "D6\n第6日", "D7\n第7日", "D8\n第8日",
+    ]
+    ax.set_xticks(range(9), column_labels, fontsize=10.0, color=INK)
+    ax.xaxis.set_ticks_position("top")
+    ax.xaxis.set_label_position("top")
+    ax.tick_params(axis="x", length=0, pad=8)
+    for label in ax.get_xticklabels():
+        if label.get_text().startswith(("D1", "D3", "D7")):
+            label.set_color(ORANGE)
+            label.set_fontweight("bold")
+    ax.set_xticks(np.arange(-0.5, 9, 1), minor=True)
+    ax.set_yticks(np.arange(-0.5, 9, 1), minor=True)
+    ax.grid(which="minor", color="#F3F6F8", linewidth=3.0)
+    ax.tick_params(which="minor", bottom=False, left=False)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    for row in range(9):
+        for column in range(9):
+            value = matrix[row, column]
+            if not np.isfinite(value):
+                ax.text(column, row, "—", ha="center", va="center", fontsize=11, color="#A7B2BA")
+                continue
+            normalized = (value - vmin) / (vmax - vmin)
+            color = "#FFFFFF" if normalized > 0.60 else NAVY
+            label = "100%" if value == 100.0 else f"{value:.1f}%"
+            ax.text(column, row, label, ha="center", va="center", fontsize=10.6, color=color, fontweight="bold")
+    for column in (1, 3, 7):
+        ax.add_patch(Rectangle((column - 0.5, -0.5), 1.0, 9.0, fill=False, edgecolor=ORANGE, linewidth=1.7, zorder=8))
+    fig.text(0.058, 0.973, "淘宝用户行为 · 首次活跃 cohort 留存热力图", fontsize=24, fontweight="bold", color=NAVY, va="top")
+    fig.text(
+        0.058, 0.931,
+        "行 = 观察窗内首次活跃日及 cohort 人数   ·   列 = 首次活跃日之后的第 n 个自然日当天仍有任意行为",
+        fontsize=11.3, color=MUTED, va="top",
+    )
+    fig.text(
+        0.058, 0.889,
+        f"合并加权：D1 次日留存 {summary[1]['weighted']:.2f}%   ·   D3 第3日 {summary[3]['weighted']:.2f}%   ·   D7 第7日 {summary[7]['weighted']:.2f}%",
+        fontsize=11.2, color=TEAL, fontweight="bold", va="top",
+    )
+    cax = fig.add_axes([0.275, 0.112, 0.29, 0.017])
+    colorbar = fig.colorbar(image, cax=cax, orientation="horizontal", ticks=[60, 70, 80, 90, 100])
+    colorbar.outline.set_visible(False)
+    colorbar.ax.tick_params(labelsize=8.8, length=0, colors=MUTED, pad=3)
+    colorbar.ax.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:.0f}%"))
+    fig.text(0.275, 0.151, "格内颜色：当天活跃比例（百分比）", fontsize=9.3, color=MUTED, va="bottom")
+    fig.text(0.60, 0.143, "橙色框 = 重点的 D1、D3、D7 列", fontsize=9.3, color=ORANGE, fontweight="bold", va="bottom")
+    fig.text(
+        0.058, 0.025,
+        "口径：active = 当日有 pv/fav/cart/buy 任一合法行为；同一用户同一天只计一次。留存率 = 该 cohort 在首次活跃日后第 n 天仍活跃人数 ÷ cohort 人数。\n"
+        "“—”浅灰格 = 尚未到期、不可观测（不是 0%）。D7 只有最早的 2 个 cohort 可观测，其回访日落在 12-02、12-03；时间短且受日历效应影响，不能当长期留存曲线。",
+        fontsize=8.9, color=MUTED, va="bottom", linespacing=1.55,
+    )
+    output = ROOT / "figures" / "03_retention_heatmap.png"
+    fig.savefig(output, dpi=165, facecolor=fig.get_facecolor(), bbox_inches="tight", pad_inches=0.27)
+    plt.close(fig)
+    print(f"Wrote {output} ({output.stat().st_size:,} bytes)", flush=True)
+    return output
+
+
 def main() -> int:
     conn = connect_db()
     try:
@@ -556,6 +657,7 @@ def main() -> int:
         funnel_figure(conn)
         hourly_figure(conn)
         weekday_figure(conn)
+        retention_figure(conn)
     finally:
         conn.close()
     return 0
